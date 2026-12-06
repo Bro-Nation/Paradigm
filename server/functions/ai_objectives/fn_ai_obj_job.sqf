@@ -254,8 +254,8 @@ private _assignedUnitFlex = 4;
 		];
 		*/
 
-		[_obj, _unitsToSendCount] call para_s_fnc_ai_obj_reinforce;
-		_currentUnitCount = _currentUnitCount + _unitsToSendCount;
+		private _unitsSent = [_obj, _unitsToSendCount] call para_s_fnc_ai_obj_reinforce;
+		_currentUnitCount = _currentUnitCount + _unitsSent;
 	};
 } forEach _objectivesPrioritisedHighestFirst;
 

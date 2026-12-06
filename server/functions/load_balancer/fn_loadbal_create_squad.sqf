@@ -6,18 +6,28 @@
 	Description:
 		Create a squad and load-balance it to all connected clients.
 	
-	Parameter(s): none
+	Parameter(s):
+		_units - Unit class names [Array]
+		_groupTarget - Group or side [Group|Side]
+		_position - Spawn position [Array]
+		_onCreated - Optional callback receiving [units, group] before ownership transfer.
+			The callback must remove deleted units from the units array. [Code]
 	
-	Returns: nothing
+	Returns:
+		Array in form of [[units], group] [Array]
 	
 	Example(s): none
 */
 
-params [["_units", []], "_groupTarget", "_position"];
+params [["_units", []], "_groupTarget", "_position", ["_onCreated", {}]];
 
 // Create it on the server, to avoid an FPS stutter on a client. Also, easier to get a reference to them.
 // Generally speaking, the rest of the systems assume a squad is created on the server.
-private _squad = _this call para_g_fnc_create_squad;
+private _squad = [_units, _groupTarget, _position] call para_g_fnc_create_squad;
+
+_squad call _onCreated;
+
+if ((_squad select 0) isEqualTo []) exitWith {_squad};
 
 private _group = _squad select 1;
 

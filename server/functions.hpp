@@ -22,6 +22,7 @@ class para_s
 		PARA_SERVER_PATH(\ai_objectives);
 		class ai_obj_assign_to_objective {};
 		class ai_obj_available_reinforcements {};
+		class ai_obj_check_squad_rock_positions {};
 		class ai_obj_create_objective {};
 		class ai_obj_create_squads_from_unit_count {};
 		class ai_obj_delete_objective {};
@@ -32,6 +33,7 @@ class para_s
 		class ai_obj_job {};
 		class ai_obj_reinforce {};
 		class ai_obj_objective_reinforcements_full_strength_unit_quantity {};
+		class ai_obj_position_in_rock {};
 		class ai_obj_request_ambush {};
 		class ai_obj_request_attack {};
 		class ai_obj_request_crew {};
