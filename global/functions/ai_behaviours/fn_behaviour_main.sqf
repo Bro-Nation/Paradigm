@@ -33,6 +33,8 @@ _group call para_g_fnc_behaviour_update_ai_knowledge;
 	};
 } forEach units _group;
 
+private _usingBoats = [_group] call para_g_fnc_behaviour_boats;
+
 //If any other units have somehow claimed our vehicles, we'll unassign them to make sure our units dismount.
 {
 	private _vehicle = _x;
@@ -56,6 +58,8 @@ if (_group getVariable ["behaviourHoldingPos", false] || _group getVariable ["be
 //Check if the group if is in combat, and run combat behaviours if so.
 //This is priority 1, for optimal combat behaviour.
 if (_group call para_g_fnc_behaviour_combat_check) exitWith {};
+
+if (_usingBoats) exitWith {};
 
 private _orders = _group getVariable ["orders", [""]];
 

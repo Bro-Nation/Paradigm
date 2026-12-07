@@ -13,6 +13,7 @@
 	Example(s): none
 */
 
+call para_s_fnc_ai_obj_boat_cleanup;
 
 /*
 @dijksterhuis BN changes

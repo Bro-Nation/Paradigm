@@ -60,6 +60,7 @@ if (_spawnPosition isEqualTo []) exitWith {
 	0
 };
 
+private _spawnInWater = surfaceIsWater _spawnPosition;
 private _squadType = _objective getVariable "squad_type";
 
 private _groups = [];
@@ -67,11 +68,14 @@ private _units = [];
 private _rejectedUnits = 0;
 
 private _checkSquadPositions = {
-	params ["_squadUnits"];
+	params ["_squadUnits", "_group"];
 	_rejectedUnits = _rejectedUnits + ([
 		_squadUnits, _spawnPosition, _players, _directSpawn, _blockDirectRange,
 		format ["objective=%1 type=%2 direct=%3", _objective getVariable "id", _objective getVariable "type", _directSpawn]
 	] call para_s_fnc_ai_obj_check_squad_rock_positions);
+	if (_spawnInWater && {!(_squadUnits isEqualTo [])}) then {
+		[_squadUnits, _group, _spawnPosition, _players, _directSpawn, _blockDirectRange, _objectivePos] call para_s_fnc_ai_obj_spawn_squad_boat;
+	};
 };
 
 [
