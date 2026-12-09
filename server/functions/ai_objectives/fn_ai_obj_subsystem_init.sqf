@@ -18,6 +18,7 @@ para_s_ai_obj_config = createHashMapFromArray _this;
 
 //All groups that have been created/are owned by the AI subsystem
 para_s_ai_obj_managedGroups = [];
+para_s_ai_obj_spawnedBoats = [];
 
 para_s_ai_obj_objective_counter = 0;
 para_s_ai_obj_objectives = [];

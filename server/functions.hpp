@@ -22,6 +22,7 @@ class para_s
 		PARA_SERVER_PATH(\ai_objectives);
 		class ai_obj_assign_to_objective {};
 		class ai_obj_available_reinforcements {};
+		class ai_obj_boat_cleanup {};
 		class ai_obj_check_squad_rock_positions {};
 		class ai_obj_create_objective {};
 		class ai_obj_create_squads_from_unit_count {};
@@ -40,6 +41,7 @@ class para_s
 		class ai_obj_request_defend {};
 		class ai_obj_request_patrols {};
 		class ai_obj_request_pursuit {};
+		class ai_obj_spawn_squad_boat {};
 		class ai_obj_subsystem_init {};
 		class ai_obj_unassign_from_objective {};
 	};

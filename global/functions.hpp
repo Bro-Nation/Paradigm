@@ -31,6 +31,7 @@ class para_g
 		PARA_GLOBAL_PATH(\ai_behaviours);
 		class behaviour_ambush {};
 		class behaviour_attack {};
+		class behaviour_boats {};
 		class behaviour_combat {};
 		class behaviour_combat_check {};
 		class behaviour_assign_nearby_statics {};
