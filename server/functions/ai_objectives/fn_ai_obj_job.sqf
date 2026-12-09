@@ -22,6 +22,18 @@ call para_s_fnc_ai_obj_boat_cleanup;
 */
 private _allPlayers = allUnits select {isPlayer _x && {!(_x isKindOf "HeadlessClient_F")} && !(vehicle _x isKindOf "Plane") && (speed vehicle _x < 200) && !(side _x == east)};
 
+//Prune deleted objectives and empty or deleted groups before processing them.
+para_s_ai_obj_objectives = para_s_ai_obj_objectives select {!isNull _x};
+
+private _emptyGroups = para_s_ai_obj_managedGroups select {isNull _x || {count units _x == 0}};
+para_s_ai_obj_managedGroups = para_s_ai_obj_managedGroups - _emptyGroups;
+
+{
+	private _assignedGroups = _x getVariable ["assignedGroups", []];
+	private _emptyAssignedGroups = _assignedGroups select {isNull _x || {count units _x == 0}};
+	_x setVariable ["assignedGroups", (_x getVariable ["assignedGroups", []]) - _emptyAssignedGroups];
+} forEach para_s_ai_obj_objectives;
+
 //Groups of AI that are no longer in use by the system.
 //We can reuse these for other objectives later.
 //Or tidy them up, if we don't need to reuse them.
@@ -31,9 +43,6 @@ private _freeGroupLeaders = para_s_ai_obj_managedGroups select {isNull (_x getVa
 ////////////////////////
 // OBJECTIVE HANDLING //
 ////////////////////////
-//Prune finished objectives
-para_s_ai_obj_objectives = para_s_ai_obj_objectives select {!isNull _x};
-
 //"Tick" each objective, allowing each objective to run periodic code, such as updating its position.
 //diag_log "AI Obj: Ticking Objectives";
 {
@@ -49,7 +58,7 @@ private _activeObjectives = [];
 
 //The above code adds the objectives way too many times - one duplicate for each player, potentially - we need to normalise it.
 //It's *probably* faster to normalise it like this, than loop through all the objectives.
-_activeObjectives = _activeObjectives arrayIntersect _activeObjectives;
+_activeObjectives = (_activeObjectives arrayIntersect _activeObjectives) select {_x getVariable ["enabled", true]};
 
 //Figure out which objectives have just been activated, and which have been de-activated.
 //Risk of bouncing here - if players wander in and out of objective radius. Need to put a buffer in to minimise it.
@@ -206,12 +215,18 @@ private _assignedUnitFlex = 4;
 
 		private _reinforcementsNeeded = _desiredUnitCount - _totalAliveUnits;
 
-		private _reusableGroups = _freeGroupLeaders inAreaArray [getPos _obj, para_s_ai_obj_reinforce_reallocate_range, para_s_ai_obj_reinforce_reallocate_range] apply {group _x};
+		private _reuseRange = if ((_obj getVariable "type") isEqualTo "crew") then {10} else {para_s_ai_obj_reinforce_reallocate_range};
+		private _reusableLeaders = _freeGroupLeaders inAreaArray [getPos _obj, _reuseRange, _reuseRange];
+		if ((_obj getVariable "type") isEqualTo "crew") then {
+			_reusableLeaders = _reusableLeaders select {alive _x && {!isPlayer _x} && {vehicle _x isEqualTo _x}};
+		};
+		private _reusableGroups = _reusableLeaders apply {group _x};
 		private _reusedGroups = [];
+		private _maxReusableGroupSize = _obj getVariable ["max_reusable_group_size", _reinforcementsNeeded + _assignedUnitFlex];
 
 		{
 			if (_reinforcementsNeeded <= 0) exitWith {};
-			if (count units _x <= (_reinforcementsNeeded + _assignedUnitFlex)) then
+			if (count units _x <= ((_reinforcementsNeeded + _assignedUnitFlex) min _maxReusableGroupSize)) then
 			{
 				_reusedGroups pushBack _x;
 				[_x, _obj] call para_s_fnc_ai_obj_assign_to_objective;
@@ -260,8 +275,10 @@ private _assignedUnitFlex = 4;
 	};
 } forEach _objectivesPrioritisedHighestFirst;
 
-// Finish any objectives that haven't got any AI left.
-private _objectivesToFinish = para_s_ai_obj_objectives select {_x getVariable ["reinforcements_remaining", 0] <= 0};
+// Crew objectives still accept nearby reusable groups after their spawn pool is exhausted.
+private _objectivesToFinish = para_s_ai_obj_objectives select {
+	_x getVariable ["reinforcements_remaining", 0] <= 0 && {(_x getVariable "type") isNotEqualTo "crew"}
+};
 {
 	[_x] call para_s_fnc_ai_obj_finish_objective;
 } forEach _objectivesToFinish;
