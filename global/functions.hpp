@@ -49,6 +49,7 @@ class para_g
 		class behaviour_report_combat {};
 		class behaviour_set_group_stance {};
 		class behaviour_set_unit_stance {};
+		class behaviour_static_crew {};
 		class behaviour_unassign_statics {};
 		class behaviour_update_ai_knowledge {};
 		class behaviour_vehicle_assign {};

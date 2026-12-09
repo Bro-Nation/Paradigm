@@ -30,6 +30,8 @@ private _assignedUnits = units _group select {assignedVehicle _x isEqualTo _vehi
 {
     unassignVehicle _x;
     [_x] orderGetIn false;
+    _x setVariable ["behaviourStaticApproach", nil];
+    _x setVariable ["behaviourStaticBoardWarningTime", nil];
 } forEach _assignedUnits;
 
 //If we've claimed the vehicle, remove it.
