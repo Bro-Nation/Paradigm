@@ -27,6 +27,10 @@ if (!isNil "para_l_behaviour_debug") then {
 //Update the AI's knowledge from global (i.e, server) sources.
 _group call para_g_fnc_behaviour_update_ai_knowledge;
 
+private _orders = _group getVariable ["orders", [""]];
+if ((_orders select 0) isNotEqualTo "crew" && {!isNil {_group getVariable "behaviourCrewGetInRetry"}}) then {
+	_group setVariable ["behaviourCrewGetInRetry", nil];
+};
 {
 	if (vehicle _x == _x && assignedTarget _x isKindOf "Air") then {
 		_x forgetTarget assignedTarget _x;
@@ -38,13 +42,22 @@ private _usingBoats = [_group] call para_g_fnc_behaviour_boats;
 //If any other units have somehow claimed our vehicles, we'll unassign them to make sure our units dismount.
 {
 	private _vehicle = _x;
-	if ([_vehicle, "claimedBy", [grpNull, 0]] call para_g_fnc_ai_public_var_get select 0 != _group) then {
-		[_group, _vehicle] call para_g_fnc_behaviour_vehicle_unassign;
-	} else {
-		// Refresh our claim on the vehicle.
-		[_vehicle, "claimedBy", [_group, serverTime + 10]] call para_g_fnc_ai_public_var_set;
+	if ((_orders select 0) isNotEqualTo "crew" || {!(_vehicle isKindOf "StaticWeapon")}) then {
+		if ([_vehicle, "claimedBy", [grpNull, 0]] call para_g_fnc_ai_public_var_get select 0 != _group) then {
+			[_group, _vehicle] call para_g_fnc_behaviour_vehicle_unassign;
+		} else {
+			// Refresh our claim on the vehicle.
+			[_vehicle, "claimedBy", [_group, serverTime + 10]] call para_g_fnc_ai_public_var_set;
+		};
 	};
 } forEach (_group getVariable ["behaviourAssignedVehicles", []]);
+
+if ((_orders select 0) isEqualTo "crew") exitWith {
+	_group call para_g_fnc_behaviour_combat_check;
+	if (!_usingBoats) then {
+		[_group, _orders select 1] call para_g_fnc_behaviour_static_crew;
+	};
+};
 
 if (_group getVariable ["behaviourHoldingPos", false] || _group getVariable ["behaviourIdle", false]) then {
 	[_group, getPos leader _group] call para_g_fnc_behaviour_assign_nearby_statics;
@@ -61,8 +74,7 @@ if (_group call para_g_fnc_behaviour_combat_check) exitWith {};
 
 if (_usingBoats) exitWith {};
 
-private _orders = _group getVariable ["orders", [""]];
-
+_orders = _group getVariable ["orders", [""]];
 private _orderType = _orders select 0;
 private _orderParams = _orders select [1, count _orders];
 private _actionType = _orderType;

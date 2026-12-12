@@ -5,6 +5,7 @@
 
 	Description:
 		Creates transport for a validated squad while its units are still server-local.
+		Uses up to eight seats per boat, including the driver and gunner.
 		Units that cannot be transported are removed from the supplied array.
 
 	Parameter(s):
@@ -21,15 +22,18 @@
 */
 params ["_units", "_group", "_spawnPosition", "_players", "_directSpawn", "_blockDirectRange", ["_targetPosition", []]];
 
-private _capacity = 5;
-private _boatCount = ceil ((count _units) / _capacity);
+private _maxBoatCapacity = 8;
+private _remainingSeats = count _units;
 private _boats = [];
+private _boatCapacities = [];
 private _families = [
 	["vn_o_boat_02_mg_00", "vn_o_boat_02_mg_01", "vn_o_boat_02_mg_02", "vn_o_boat_02_mg_03", "vn_o_boat_02_mg_04"],
 	["vn_o_boat_01_mg_00", "vn_o_boat_01_mg_01", "vn_o_boat_01_mg_02", "vn_o_boat_01_mg_03", "vn_o_boat_01_mg_04"]
 ];
 
-for "_boatIndex" from 1 to _boatCount do {
+private _boatIndex = 0;
+while {_remainingSeats > 0} do {
+	_boatIndex = _boatIndex + 1;
 	private _boat = objNull;
 	{
 		private _available = _x select {isClass (configFile >> "CfgVehicles" >> _x)};
@@ -41,6 +45,11 @@ for "_boatIndex" from 1 to _boatCount do {
 					_boat enableSimulationGlobal false;
 					_boat setVariable ["behaviourBoatSpawnPending", true];
 				};
+			};
+			if (!isNull _boat && {_boat emptyPositions "Driver" < 1}) then {
+				["WARNING", format ["AI boat spawn: %1 has no available driver seat", _class]] call para_g_fnc_log;
+				deleteVehicle _boat;
+				_boat = objNull;
 			};
 			if (!isNull _boat) then {
 				_boat setVectorUp [0, 0, 1];
@@ -58,9 +67,14 @@ for "_boatIndex" from 1 to _boatCount do {
 					private _blockedByPlayer = if (_directSpawn) then {
 						_players findIf {_x distance2D _candidate < _blockDirectRange} >= 0
 					} else {
+						private _boatBase = [_candidate # 0, _candidate # 1, 0.5];
+						private _boatTop = [_candidate # 0, _candidate # 1, 0.5 - ((_min # 2) min 0) + (_max # 2)];
 						_players findIf {
 							_x distance2D _candidate < 200 ||
-							{_x distance2D _candidate < 600 && {lineIntersectsSurfaces [eyePos _x, AGLToASL _candidate, _x] isEqualTo []}}
+							{_x distance2D _candidate < 600 && {
+								lineIntersectsSurfaces [eyePos _x, _boatBase, _x, vehicle _x] isEqualTo [] ||
+								{lineIntersectsSurfaces [eyePos _x, _boatTop, _x, vehicle _x] isEqualTo []}
+							}}
 						} >= 0
 					};
 					if (
@@ -108,47 +122,88 @@ for "_boatIndex" from 1 to _boatCount do {
 		};
 		if (!isNull _boat) exitWith {};
 	} forEach _families;
-	if (isNull _boat) then {
-		["WARNING", format ["AI boat spawn: unable to create boat %1 of %2 near %3", _boatIndex, _boatCount, _spawnPosition]] call para_g_fnc_log;
-	} else {
-		_boats pushBack _boat;
+	if (isNull _boat) exitWith {
+		["WARNING", format ["AI boat spawn: unable to create boat %1 near %2; %3 units still need seats", _boatIndex, _spawnPosition, _remainingSeats]] call para_g_fnc_log;
 	};
+	private _capacity = ((_boat emptyPositions "Driver") + (_boat emptyPositions "Gunner") + (_boat emptyPositions "Cargo")) min _maxBoatCapacity;
+	_boats pushBack _boat;
+	_boatCapacities pushBack _capacity;
+	if (_capacity <= 0) exitWith {
+		["WARNING", format ["AI boat spawn: no seats available on %1 near %2", _boat, _spawnPosition]] call para_g_fnc_log;
+	};
+	_remainingSeats = _remainingSeats - _capacity;
 };
 
 private _failed = 0;
+private _boatLoads = _boats apply {0};
 {
 	private _unit = _x;
-	private _boat = objNull;
-	if (count _boats > 0 && {_forEachIndex < _capacity * count _boats}) then {
-		_boat = _boats select (_forEachIndex mod count _boats);
-	};
-	private _role = "";
-	if (!isNull _boat) then {
-		if (isNull driver _boat) then {
-			_unit assignAsDriver _boat;
-			_unit moveInDriver _boat;
-			_role = "driver";
-		} else {
-			if (isNull gunner _boat) then {
-				_unit assignAsGunner _boat;
-				_unit moveInGunner _boat;
-				_role = "gunner";
+	private _boarded = false;
+	private _boatCount = count _boats;
+	if (_boatCount > 0) then {
+		private _startIndex = _forEachIndex mod _boatCount;
+		for "_offset" from 0 to (_boatCount - 1) do {
+			private _index = (_startIndex + _offset) mod _boatCount;
+			private _boat = _boats select _index;
+			if ((_boatLoads select _index) < (_boatCapacities select _index)) then {
+				private _role = "";
+				private _turretPath = [];
+				if (isNull driver _boat) then {
+					_unit assignAsDriver _boat;
+					_unit moveInDriver _boat;
+					if (vehicle _unit isEqualTo _boat) then {_role = "driver";};
+				} else {
+					if (isNull gunner _boat) then {
+						_unit assignAsGunner _boat;
+						_unit moveInGunner _boat;
+						if (vehicle _unit isEqualTo _boat) then {_role = "gunner";};
+					};
+					if (vehicle _unit != _boat) then {
+						unassignVehicle _unit;
+						_unit assignAsCargo _boat;
+						_unit moveInCargo _boat;
+						if (vehicle _unit isEqualTo _boat) then {_role = "cargo";};
+					};
+					if (vehicle _unit != _boat) then {
+						unassignVehicle _unit;
+						private _personTurrets = (fullCrew [_boat, "", true]) select {
+							isNull (_x select 0) && {_x select 4}
+						};
+						{
+							private _path = _x select 3;
+							_unit assignAsTurret [_boat, _path];
+							_unit moveInTurret [_boat, _path];
+							if (vehicle _unit isEqualTo _boat) exitWith {
+								_role = "turret";
+								_turretPath = _path;
+							};
+							unassignVehicle _unit;
+						} forEach _personTurrets;
+					};
+				};
+				if (vehicle _unit isEqualTo _boat) then {
+					if (_role isEqualTo "cargo") then {
+						private _occupiedSeats = fullCrew [_boat, "", false];
+						private _seatIndex = _occupiedSeats findIf {(_x select 0) isEqualTo _unit};
+						if (_seatIndex >= 0 && {(_occupiedSeats select _seatIndex) select 4}) then {
+							_turretPath = (_occupiedSeats select _seatIndex) select 3;
+							_unit assignAsTurret [_boat, _turretPath];
+							_role = "turret";
+						};
+					};
+					_unit setVariable ["behaviourBoatSeat", [_boat, _role, _turretPath], true];
+					_boatLoads set [_index, (_boatLoads select _index) + 1];
+					_boarded = true;
+				};
 			};
-			if (vehicle _unit != _boat) then {
-				unassignVehicle _unit;
-				_unit assignAsCargo _boat;
-				_unit moveInCargo _boat;
-				_role = "cargo";
-			};
+			if (_boarded) exitWith {};
 		};
 	};
-	if (isNull _boat || {vehicle _unit != _boat}) then {
+	if (!_boarded) then {
 		unassignVehicle _unit;
 		_units deleteAt (_units find _unit);
 		deleteVehicle _unit;
 		_failed = _failed + 1;
-	} else {
-		_unit setVariable ["behaviourBoatSeat", [_boat, _role], true];
 	};
 } forEach +_units;
 

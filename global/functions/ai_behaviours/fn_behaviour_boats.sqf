@@ -22,12 +22,13 @@ if (_group getVariable ["behaviourBoatBoardingPending", false]) then {
 		private _unit = _x;
 		private _seat = _unit getVariable ["behaviourBoatSeat", []];
 		if !(_seat isEqualTo []) then {
-			_seat params ["_boat", "_role"];
+			_seat params ["_boat", "_role", ["_turretPath", []]];
 			if (!isNull _boat && {alive _boat} && {vehicle _unit != _boat}) then {
 				switch (_role) do {
 					case "driver": {_unit assignAsDriver _boat; _unit moveInDriver _boat;};
 					case "gunner": {_unit assignAsGunner _boat; _unit moveInGunner _boat;};
 					case "cargo": {_unit assignAsCargo _boat; _unit moveInCargo _boat;};
+					case "turret": {_unit assignAsTurret [_boat, _turretPath]; _unit moveInTurret [_boat, _turretPath];};
 				};
 				if (vehicle _unit != _boat) then {
 					["WARNING", format ["AI boat spawn: unable to restore %1 to %2 after ownership transfer", _unit, _boat]] call para_g_fnc_log;
@@ -95,21 +96,64 @@ private _remaining = [];
 				};
 				private _watchMode = "";
 				private _moveIssued = false;
-				if (isNull driver _boat) then {
-					private _newDriver = _aboard select 0;
-					_newDriver assignAsDriver _boat;
-					_newDriver moveInDriver _boat;
-					if (isNull driver _boat && {serverTime >= (_boat getVariable ["behaviourBoatDriverWarningTime", 0])}) then {
-						["WARNING", format ["AI boat behaviour: no driver available for %1", _boat]] call para_g_fnc_log;
-						_boat setVariable ["behaviourBoatDriverWarningTime", serverTime + 120];
+				{
+					private _role = _x;
+					private _driver = driver _boat;
+					if (_role isEqualTo "driver" || {!isNull _driver && {alive _driver}}) then {
+						private _occupant = if (_role isEqualTo "driver") then {driver _boat} else {gunner _boat};
+						if (isNull _occupant || {!alive _occupant}) then {
+							private _candidates = _aboard select {
+								alive _x && {!isPlayer _x} && {local _x} && {_x isNotEqualTo driver _boat}
+							};
+							if (_role isEqualTo "driver") then {
+								private _passengers = _candidates select {_x isNotEqualTo gunner _boat};
+								if !(_passengers isEqualTo []) then {_candidates = _passengers;};
+							};
+							private _retryKey = if (_role isEqualTo "driver") then {"behaviourBoatDriverRetryTime"} else {"behaviourBoatGunnerRetryTime"};
+							private _warningKey = if (_role isEqualTo "driver") then {"behaviourBoatDriverWarningTime"} else {"behaviourBoatGunnerWarningTime"};
+							if !(_candidates isEqualTo []) then {
+								if (serverTime >= (_boat getVariable [_retryKey, 0])) then {
+									if (!isNull _occupant && {!alive _occupant} && {!isPlayer _occupant}) then {
+										private _seat = _occupant getVariable ["behaviourBoatSeat", []];
+										if (count _seat > 0 && {(_seat select 0) isEqualTo _boat}) then {
+											moveOut _occupant;
+										};
+									};
+									_occupant = if (_role isEqualTo "driver") then {driver _boat} else {gunner _boat};
+									if (isNull _occupant) then {
+										private _replacement = _candidates select 0;
+										if (_role isEqualTo "driver") then {
+											_replacement assignAsDriver _boat;
+											_replacement action ["MoveToDriver", _boat];
+										} else {
+											_replacement assignAsGunner _boat;
+											_replacement action ["MoveToGunner", _boat];
+										};
+									};
+									_boat setVariable [_retryKey, serverTime + 5];
+								};
+							};
+							_occupant = if (_role isEqualTo "driver") then {driver _boat} else {gunner _boat};
+							if ((isNull _occupant || {!alive _occupant}) && {(_role isEqualTo "driver" || {!(_candidates isEqualTo [])})} && {serverTime >= (_boat getVariable [_warningKey, 0])}) then {
+								["WARNING", format ["AI boat behaviour: awaiting %1 replacement for %2", _role, _boat]] call para_g_fnc_log;
+								_boat setVariable [_warningKey, serverTime + 120];
+							};
+						} else {
+							if (_occupant in _aboard && {!isPlayer _occupant} && {local _occupant}) then {
+								private _seat = _occupant getVariable ["behaviourBoatSeat", []];
+								if (count _seat > 1 && {(_seat select 0) isEqualTo _boat} && {(_seat select 1) isNotEqualTo _role}) then {
+									_occupant setVariable ["behaviourBoatSeat", [_boat, _role, []], true];
+								};
+							};
+						};
 					};
-				};
+				} forEach ["driver", "gunner"];
 				if !(_destination isEqualTo []) then {
 					if (surfaceIsWater _destination) then {
 						if (_boat distance2D _destination > 20) then {
 							_watchMode = "MOVE";
 						};
-						if (serverTime >= (_boat getVariable ["behaviourBoatMoveTime", 0]) && {!isNull driver _boat}) then {
+						if (serverTime >= (_boat getVariable ["behaviourBoatMoveTime", 0]) && {!isNull driver _boat} && {alive driver _boat}) then {
 							(driver _boat) doMove _destination;
 							_boat setVariable ["behaviourBoatMoveTime", serverTime + 15];
 							_moveIssued = true;
@@ -163,7 +207,7 @@ private _remaining = [];
 								call _startDisembarking;
 							} else {
 								_watchMode = "MOVE";
-								if (serverTime >= (_boat getVariable ["behaviourBoatMoveTime", 0]) && {!isNull driver _boat}) then {
+								if (serverTime >= (_boat getVariable ["behaviourBoatMoveTime", 0]) && {!isNull driver _boat} && {alive driver _boat}) then {
 									(driver _boat) doMove _landing;
 									_boat setVariable ["behaviourBoatMoveTime", serverTime + 15];
 									_moveIssued = true;
@@ -175,8 +219,11 @@ private _remaining = [];
 					};
 				};
 
+				if (isNull driver _boat || {!alive driver _boat}) then {
+					_watchMode = "NO_DRIVER";
+				};
 				private _watch = _boat getVariable ["behaviourBoatStuckWatch", []];
-				if (_watchMode isEqualTo "" || {_watchMode isEqualTo "MOVE" && {isNull driver _boat}}) then {
+				if (_watchMode isEqualTo "") then {
 					if !(_watch isEqualTo []) then {
 						_boat setVariable ["behaviourBoatStuckWatch", nil, true];
 					};
@@ -185,7 +232,7 @@ private _remaining = [];
 						{(_watch # 0) != _watchMode} ||
 						{_watchMode isEqualTo "MOVE" && {(_watch # 3) != driver _boat}};
 					if (_newWatch) then {
-						if (_watchMode isEqualTo "NO_SHORE" || {_moveIssued}) then {
+						if (_watchMode in ["NO_SHORE", "NO_DRIVER"] || {_moveIssued}) then {
 							_boat setVariable ["behaviourBoatStuckWatch", [_watchMode, serverTime, getPos _boat, driver _boat], true];
 						} else {
 							if !(_watch isEqualTo []) then {
@@ -194,7 +241,7 @@ private _remaining = [];
 						};
 					} else {
 						if (serverTime - (_watch # 1) >= 15) then {
-							if (_watchMode isEqualTo "NO_SHORE" || {_boat distance2D (_watch # 2) < 5}) then {
+							if (_watchMode in ["NO_SHORE", "NO_DRIVER"] || {_boat distance2D (_watch # 2) < 5}) then {
 								if (abs speed _boat < 2) then {
 									["WARNING", format ["AI boat behaviour: disembarking %1 after 15 seconds (%2)", _boat, _watchMode]] call para_g_fnc_log;
 									_boat setVariable ["behaviourBoatStuckWatch", nil, true];
