@@ -154,7 +154,8 @@ private _remaining = [];
 							_watchMode = "MOVE";
 						};
 						if (serverTime >= (_boat getVariable ["behaviourBoatMoveTime", 0]) && {!isNull driver _boat} && {alive driver _boat}) then {
-							(driver _boat) doMove _destination;
+							private _destinationPosition = [_destination # 0, _destination # 1, 0];
+							[_group, "BEHAVIOUR_BOAT_MOVE", "MOVE", AGLtoASL _destinationPosition, -1] call para_g_fnc_behaviour_waypoint;
 							_boat setVariable ["behaviourBoatMoveTime", serverTime + 15];
 							_moveIssued = true;
 						};
@@ -208,7 +209,8 @@ private _remaining = [];
 							} else {
 								_watchMode = "MOVE";
 								if (serverTime >= (_boat getVariable ["behaviourBoatMoveTime", 0]) && {!isNull driver _boat} && {alive driver _boat}) then {
-									(driver _boat) doMove _landing;
+									private _landingPosition = [_landing # 0, _landing # 1, 0];
+									[_group, "BEHAVIOUR_BOAT_LANDING", "MOVE", AGLtoASL _landingPosition, -1] call para_g_fnc_behaviour_waypoint;
 									_boat setVariable ["behaviourBoatMoveTime", serverTime + 15];
 									_moveIssued = true;
 								};
