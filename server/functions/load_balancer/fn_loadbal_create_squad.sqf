@@ -12,8 +12,6 @@
 		_position - Spawn position [Array]
 		_onCreated - Optional callback receiving [units, group] before ownership transfer.
 			The callback must remove deleted units from the units array. [Code]
-		_placement - Optional placement radius [Number]
-		_special - Optional createUnit placement mode [String]
 	
 	Returns:
 		Array in form of [[units], group] [Array]
@@ -21,11 +19,11 @@
 	Example(s): none
 */
 
-params [["_units", []], "_groupTarget", "_position", ["_onCreated", {}], ["_placement", 5], ["_special", "NONE"]];
+params [["_units", []], "_groupTarget", "_position", ["_onCreated", {}]];
 
 // Create it on the server, to avoid an FPS stutter on a client. Also, easier to get a reference to them.
 // Generally speaking, the rest of the systems assume a squad is created on the server.
-private _squad = [_units, _groupTarget, _position, _placement, _special] call para_g_fnc_create_squad;
+private _squad = [_units, _groupTarget, _position] call para_g_fnc_create_squad;
 
 _squad call _onCreated;
 
