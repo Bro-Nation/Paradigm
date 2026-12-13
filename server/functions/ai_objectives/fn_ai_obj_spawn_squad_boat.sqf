@@ -80,8 +80,8 @@ while {_remainingSeats > 0} do {
 					if (
 						!_blockedByPlayer &&
 						{surfaceIsWater _candidate} &&
-						{getTerrainHeightASL _candidate < -1} &&
-						{nearestTerrainObjects [_candidate, ["ROCK", "ROCKS"], 5, false, true] isEqualTo []}
+						{getTerrainHeightASL _candidate < -7} &&
+						{nearestTerrainObjects [_candidate, ["ROCK", "ROCKS", "House"], 5, false, true] isEqualTo []}
 					) then {
 						// Check and place atomically so concurrent squad spawns cannot select the same space.
 						isNil {
