@@ -58,7 +58,7 @@ private _activeObjectives = [];
 
 //The above code adds the objectives way too many times - one duplicate for each player, potentially - we need to normalise it.
 //It's *probably* faster to normalise it like this, than loop through all the objectives.
-_activeObjectives = (_activeObjectives arrayIntersect _activeObjectives) select {_x getVariable ["enabled", true]};
+_activeObjectives = _activeObjectives arrayIntersect _activeObjectives;
 
 //Figure out which objectives have just been activated, and which have been de-activated.
 //Risk of bouncing here - if players wander in and out of objective radius. Need to put a buffer in to minimise it.
@@ -215,18 +215,12 @@ private _assignedUnitFlex = 4;
 
 		private _reinforcementsNeeded = _desiredUnitCount - _totalAliveUnits;
 
-		private _reuseRange = if ((_obj getVariable "type") isEqualTo "crew") then {10} else {para_s_ai_obj_reinforce_reallocate_range};
-		private _reusableLeaders = _freeGroupLeaders inAreaArray [getPos _obj, _reuseRange, _reuseRange];
-		if ((_obj getVariable "type") isEqualTo "crew") then {
-			_reusableLeaders = _reusableLeaders select {alive _x && {!isPlayer _x} && {vehicle _x isEqualTo _x}};
-		};
-		private _reusableGroups = _reusableLeaders apply {group _x};
+		private _reusableGroups = _freeGroupLeaders inAreaArray [getPos _obj, para_s_ai_obj_reinforce_reallocate_range, para_s_ai_obj_reinforce_reallocate_range] apply {group _x};
 		private _reusedGroups = [];
-		private _maxReusableGroupSize = _obj getVariable ["max_reusable_group_size", _reinforcementsNeeded + _assignedUnitFlex];
 
 		{
 			if (_reinforcementsNeeded <= 0) exitWith {};
-			if (count units _x <= ((_reinforcementsNeeded + _assignedUnitFlex) min _maxReusableGroupSize)) then
+			if (count units _x <= (_reinforcementsNeeded + _assignedUnitFlex)) then
 			{
 				_reusedGroups pushBack _x;
 				[_x, _obj] call para_s_fnc_ai_obj_assign_to_objective;
@@ -275,10 +269,8 @@ private _assignedUnitFlex = 4;
 	};
 } forEach _objectivesPrioritisedHighestFirst;
 
-// Crew objectives still accept nearby reusable groups after their spawn pool is exhausted.
-private _objectivesToFinish = para_s_ai_obj_objectives select {
-	_x getVariable ["reinforcements_remaining", 0] <= 0 && {(_x getVariable "type") isNotEqualTo "crew"}
-};
+// Finish any objectives that haven't got any AI left.
+private _objectivesToFinish = para_s_ai_obj_objectives select {_x getVariable ["reinforcements_remaining", 0] <= 0};
 {
 	[_x] call para_s_fnc_ai_obj_finish_objective;
 } forEach _objectivesToFinish;
