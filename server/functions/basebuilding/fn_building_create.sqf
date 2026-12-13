@@ -8,7 +8,7 @@
 	
 	Parameter(s):
 		_buildingType - type of building to create [STRING]
-		_spawnInfo - Positions to create objects at, in format [posWorld, rotation] [ARRAY]
+		_spawnInfo - Positions and optional orientation, in format [posWorld, rotation, [vectorDir, vectorUp]] [ARRAY]
 		_buildProgress - Build progress to create building with [NUMBER]
 		_initialSupplies - Initial supplies to put in the building. [NUMBER]
 		_buildingId - Unique ID of the building. Leave nil unless loading a building [NUMBER]
@@ -78,10 +78,13 @@ private _objectClass = getText ([
 //Start out by spawning in the buildings.
 private _objects = _spawnInfo apply 
 {
-	_x params ["_pos", "_dir"];
+	_x params ["_pos", "_dir", ["_orientation", []]];
 	//This position is always going to be a bit inaccurate, as we don't have model's center offset until it's spawned in.
 	private _newObject = createVehicle [_objectClass, ASLtoAGL _pos, [], 0, 'CAN_COLLIDE'];
 	_newObject setDir _dir;
+	if !(_orientation isEqualTo []) then {
+		_newObject setVectorDirAndUp _orientation;
+	};
 	//Need to reset position as the spawned-in position will be inaccurate, and is broken by the rotation anyway.
 	_newObject setPosWorld _pos;
 	_newObject setVariable ["para_g_building", _building, true];

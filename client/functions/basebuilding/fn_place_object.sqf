@@ -142,7 +142,7 @@ para_l_building_action_id = [
 		} forEach attachedObjects para_l_placing_object;
 
 		private _objects = [para_l_placing_object] + attachedObjects para_l_placing_object;
-		private _objectInfo = _objects apply {[_x, getPosWorld _x, getDir _x]};
+		private _objectInfo = _objects apply {[_x, getPosWorld _x, getDir _x, [vectorDir _x, vectorUp _x]]};
 
 		// Call out to tutorial system.
 		["placedBuilding", [player, []]] call para_g_fnc_event_dispatch;
@@ -176,6 +176,7 @@ para_l_placing_click_handler = (findDisplay 46) displayAddEventHandler ["MouseBu
 		//Wrap around at 3.
 		para_l_placing_mode = (para_l_placing_mode + _diff) % 3;
 		if (para_l_placing_mode < 0) then {para_l_placing_mode = 2};
+		if (_diff != 0 && {para_l_placing_mode == 2}) then {para_l_placing_height_offset = 0};
 		private _content = [
 			localize "STR_para_building_position",
 			localize "STR_para_building_rotation",
@@ -185,12 +186,47 @@ para_l_placing_click_handler = (findDisplay 46) displayAddEventHandler ["MouseBu
 	};
 }];
 
-// Adding key handler for rotation by 45 degrees (R key) 
-para_l_placing_keyrotate_handler = (findDisplay 46) displayAddEventHandler ["KeyDown", { 
-	params ["_displayorcontrol", "_keyCode"]; 
-	if (!scriptDone para_l_placing_script && _keyCode in [0x13]) then { // 0x13 is the 'R' key
-		para_l_placing_final_rotation = para_l_placing_final_rotation + 45; 
-	}; 
+para_l_placing_t_pressed = false;
+para_l_placing_keyup_handler = (findDisplay 46) displayAddEventHandler ["KeyUp", {
+	params ["_displayorcontrol", "_keyCode"];
+	if (_keyCode == 0x14) then {para_l_placing_t_pressed = false};
+	false
+}];
+
+// R and Ctrl+R rotate; T snaps to a surface and Ctrl+T toggles terrain alignment.
+para_l_placing_keyrotate_handler = (findDisplay 46) displayAddEventHandler ["KeyDown", {
+	params ["_displayorcontrol", "_keyCode", "_shift", "_ctrl", "_alt"];
+	if (scriptDone para_l_placing_script || {!para_l_placing} || {para_l_placing_in_progress}) exitWith {false};
+	if (_keyCode == 0x13 && {_ctrl} && {!_shift} && {!_alt}) exitWith {
+		para_l_placing_final_rotation = para_l_placing_final_rotation + 30;
+		true
+	};
+	if (_keyCode == 0x13) then {
+		para_l_placing_final_rotation = para_l_placing_final_rotation + 45;
+	};
+	if (_keyCode == 0x14 && {!_shift} && {!_alt}) exitWith {
+		if (!para_l_placing_t_pressed) then {
+			para_l_placing_t_pressed = true;
+			if (_ctrl) then {
+				if (isNil "para_l_placing_surface_normal") then {
+					private _normal = surfaceNormal getPosWorld para_l_placing_object;
+					if ((_normal # 2) > 0.001) then {
+						para_l_placing_surface_normal = _normal;
+						systemChat localize "STR_para_building_terrain_align_on";
+					} else {
+						systemChat localize "STR_para_building_snap_steep";
+					};
+				} else {
+					para_l_placing_surface_normal = nil;
+					systemChat localize "STR_para_building_terrain_align_off";
+				};
+			} else {
+				para_l_placing_snap_pending = true;
+			};
+		};
+		true
+	};
+	false
 }];
 
 para_l_placing_mode = 0;
@@ -198,11 +234,29 @@ para_l_placing_center_pos = [0,0,0];
 para_l_placing_last_player_dir = getDir player;
 para_l_placing_final_rotation = _initialRotation;
 para_l_placing_height = -1;
+para_l_placing_height_offset = 0;
+para_l_placing_snap_height_set = false;
+para_l_placing_snap_pending = false;
+para_l_placing_surface_normal = nil;
 
 //Compensate for attachTo using model center.
 private _heightOffset = (getPosWorld para_l_placing_object # 2) - (getPosASL para_l_placing_object # 2);
 
 hint parseText format ["<t size='2'>%1</t><br/>%2", localize "STR_para_building_hint_header", localize "STR_para_building_hint_body"];
+
+private _setOrientation = {
+	if (isNil "para_l_placing_surface_normal") exitWith {
+		para_l_placing_object setDir (para_l_placing_final_rotation - getDir player);
+	};
+	private _normal = para_l_placing_surface_normal;
+	private _x = sin para_l_placing_final_rotation;
+	private _y = cos para_l_placing_final_rotation;
+	private _direction = vectorNormalized [_x, _y, -((_normal # 0) * _x + (_normal # 1) * _y) / (_normal # 2)];
+	para_l_placing_object setVectorDirAndUp [
+		player vectorWorldToModel _direction,
+		player vectorWorldToModel _normal
+	];
+};
 
 while {para_l_placing} do
 {
@@ -235,7 +289,7 @@ while {para_l_placing} do
 			case 0: {
 				if (freeLook || _lookPos isEqualTo []) exitWith {};
 				para_l_placing_center_pos = _lookPos;
-				if (para_l_placing_height >= 0) then {para_l_placing_center_pos set [2, para_l_placing_height]};
+				if (para_l_placing_height >= 0 || {para_l_placing_snap_height_set}) then {para_l_placing_center_pos set [2, para_l_placing_height]};
 			};
 			//Mode 1 - Set object rotation
 			case 1: {
@@ -246,7 +300,7 @@ while {para_l_placing} do
 			//Mode 2 - Set object height
 			case 2: {
 				if (freeLook) exitWith {};
-				para_l_placing_height = (_startPos vectorAdd (getCameraViewDirection player vectorMultiply (_startPos distance2D para_l_placing_center_pos))) select 2;
+				para_l_placing_height = ((_startPos vectorAdd (getCameraViewDirection player vectorMultiply (_startPos distance2D para_l_placing_center_pos))) select 2) + para_l_placing_height_offset;
 				para_l_placing_center_pos set [2, para_l_placing_height];
 			};
 		};
@@ -257,8 +311,24 @@ while {para_l_placing} do
 		para_l_placing_object attachTo [player, _offset];
 
 		//Calculate correct rotation
-		private _dir = para_l_placing_final_rotation - getDir player;
-		para_l_placing_object setDir _dir;
+		call _setOrientation;
+		if (para_l_placing_snap_pending) then {
+			para_l_placing_snap_pending = false;
+			private _snap = [para_l_placing_object, _heightOffset] call para_c_fnc_placing_snap_to_surface;
+			if (_snap isEqualTo []) then {
+				systemChat localize "STR_para_building_snap_no_surface";
+			} else {
+				para_l_placing_center_pos set [2, (para_l_placing_center_pos # 2) + (_snap # 0)];
+				if (para_l_placing_mode == 2) then {
+					para_l_placing_height_offset = para_l_placing_height_offset + (_snap # 0);
+				};
+				para_l_placing_height = para_l_placing_center_pos # 2;
+				para_l_placing_snap_height_set = true;
+				_offset = player worldToModelVisual ASLtoAGL para_l_placing_center_pos vectorAdd [0,0,_heightOffset];
+				para_l_placing_object attachTo [player, _offset];
+				call _setOrientation;
+			};
+		};
 		para_l_placing_last_player_dir = _playerDir;
 
 		// visually calculate distance by segments
@@ -294,6 +364,11 @@ while {para_l_placing} do
 		} forEach attachedObjects para_l_placing_object;
 		para_l_placing_object setObjectTextureGlobal [0, _bluetexture];
 	};
+};
+
+if (!isNil "para_l_placing_keyup_handler") then {
+	(findDisplay 46) displayRemoveEventHandler ["KeyUp", para_l_placing_keyup_handler];
+	para_l_placing_keyup_handler = nil;
 };
 
 if (!isNil "para_l_holstered") then {

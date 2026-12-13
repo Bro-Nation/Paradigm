@@ -31,7 +31,14 @@ if (_version == "1.0") exitWith
 		"_buildProgress"
 	];
 
-	private _spawnInfo = _serializedSpawnInfo apply {[_x # 0 apply {parseNumber _x}, parseNumber (_x # 1)]};
+	private _spawnInfo = _serializedSpawnInfo apply {
+		_x params ["_position", "_direction", ["_orientation", []]];
+		[
+			_position apply {parseNumber _x},
+			parseNumber _direction,
+			_orientation apply {_x apply {parseNumber _x}}
+		]
+	};
 
 	[_type, _spawnInfo, _buildProgress, _internalSupplies, _id] call para_s_fnc_building_create
 };

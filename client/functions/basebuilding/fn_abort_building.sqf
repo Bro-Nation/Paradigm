@@ -39,4 +39,9 @@ if (!isNil "para_l_placing_keyrotate_handler") then {
 	para_l_placing_keyrotate_handler = nil;
 };
 
+if (!isNil "para_l_placing_keyup_handler") then {
+	(findDisplay 46) displayRemoveEventHandler ["KeyUp", para_l_placing_keyup_handler];
+	para_l_placing_keyup_handler = nil;
+};
+
 false;

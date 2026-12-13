@@ -29,9 +29,9 @@ _objects select 0 params [["_mainObject", nil, [objNull]], ["_mainObjectPosWorld
 
 //Use the assumption (for now) that all objects that are part of a building are of the same type (bridges)
 private _spawnInfo = _objects apply {
-	_x params [["_object", nil, [objNull]], ["_posWorld", nil, [[]], 3], ["_dir", nil, [0]]];
+	_x params [["_object", nil, [objNull]], ["_posWorld", nil, [[]], 3], ["_dir", nil, [0]], ["_orientation", [], [[]]]];
 	deleteVehicle _object;
-	[_posWorld, _dir]
+	[_posWorld, _dir, _orientation]
 };
 
 private _buildableConfig = (missionConfigFile >> "gamemode" >> "buildables" >> _buildableType);
