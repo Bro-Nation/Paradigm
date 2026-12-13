@@ -28,7 +28,11 @@ params ["_building"];
 	//Building internal supply values
 	_building getVariable "para_g_internal_supply_source" getVariable "para_g_current_supplies",
 	//Object position and directions (spawn info)
-	_building getVariable "para_g_objects" apply {[getPosWorld _x apply {_x toFixed 3}, getDir _x toFixed 3]},
+	_building getVariable "para_g_objects" apply {[
+		getPosWorld _x apply {_x toFixed 3},
+		getDir _x toFixed 3,
+		[(vectorDir _x) apply {_x toFixed 3}, (vectorUp _x) apply {_x toFixed 3}]
+	]},
 	//Build progress
 	_building getVariable "para_g_build_progress"
 ]

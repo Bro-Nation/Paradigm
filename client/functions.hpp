@@ -26,6 +26,7 @@ class para_c
 		class building_check {};
 		class place_object {};
 		class placing_object_adjust {};
+		class placing_snap_to_surface {};
 		class resupply_building_with_crate {};
 		class resupply_building_with_sandbag {};
 		class resupply_building_with_multiple_sandbag {};
